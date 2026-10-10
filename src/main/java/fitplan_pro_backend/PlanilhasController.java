@@ -1,3 +1,4 @@
+
 package fitplan_pro_backend;
 
 import org.springframework.http.HttpStatus;
@@ -25,12 +26,16 @@ public class PlanilhasController {
         p1.put("id", 1L);
         p1.put("titulo", "Treino A - Hipertrofia");
         p1.put("foco", "Peito e Tríceps");
+        p1.put("nivel", "Intermediário");
+        p1.put("genero", "Todos");
         p1.put("exercicios", 4);
 
         Map<String, Object> p2 = new HashMap<>();
         p2.put("id", 2L);
         p2.put("titulo", "Treino B - Membros Inferiores");
         p2.put("foco", "Quadríceps e Glúteos");
+        p2.put("nivel", "Iniciante");
+        p2.put("genero", "Feminino");
         p2.put("exercicios", 5);
 
         planilhasDB.add(p1);
@@ -51,46 +56,100 @@ public class PlanilhasController {
     }
 
     @PostMapping
-    public ResponseEntity<Map<String, Object>> criar(
-            @RequestBody Map<String, String> dados) {
+    public ResponseEntity<?> criar(
+            @RequestBody Map<String, Object> dados) {
 
-        Map<String, Object> response = new HashMap<>();
-
-        if (dados == null) {
-            response.put("error", "Dados não informados");
-            return ResponseEntity.badRequest().body(response);
-        }
-
-        String titulo = dados.get("titulo");
-        String foco = dados.get("foco");
-
-        if (titulo == null || titulo.isBlank()
-                || foco == null || foco.isBlank()) {
-
-            response.put(
-                    "error",
-                    "O título e o foco são obrigatórios"
+        if (dados == null || !textoValido(dados.get("titulo"))
+                || !textoValido(dados.get("foco"))) {
+            return ResponseEntity.badRequest().body(
+                    Map.of("error", "Título e foco são obrigatórios")
             );
-
-            return ResponseEntity.badRequest().body(response);
         }
 
         Map<String, Object> nova = new HashMap<>();
-
         nova.put("id", contadorId.incrementAndGet());
-        nova.put("titulo", titulo);
-        nova.put("foco", foco);
-        nova.put("exercicios", 0);
+        nova.put("titulo", dados.get("titulo"));
+        nova.put("foco", dados.get("foco"));
+        nova.put("nivel", valorOuPadrao(dados.get("nivel"), "Iniciante"));
+        nova.put("genero", valorOuPadrao(dados.get("genero"), "Todos"));
+        nova.put("exercicios", numeroOuZero(dados.get("exercicios")));
 
         synchronized (planilhasDB) {
             planilhasDB.add(nova);
         }
 
-        response.put("message", "Planilha criada com sucesso");
-        response.put("planilha", new HashMap<>(nova));
+        return ResponseEntity.status(HttpStatus.CREATED)
+                .body(new HashMap<>(nova));
+    }
 
-        return ResponseEntity
-                .status(HttpStatus.CREATED)
-                .body(response);
+    @PutMapping("/{id}")
+    public ResponseEntity<?> editar(
+            @PathVariable Long id,
+            @RequestBody Map<String, Object> dados) {
+
+        if (dados == null || !textoValido(dados.get("titulo"))
+                || !textoValido(dados.get("foco"))) {
+            return ResponseEntity.badRequest().body(
+                    Map.of("error", "Título e foco são obrigatórios")
+            );
+        }
+
+        synchronized (planilhasDB) {
+            for (Map<String, Object> planilha : planilhasDB) {
+                if (id.equals(((Number) planilha.get("id")).longValue())) {
+                    planilha.put("titulo", dados.get("titulo"));
+                    planilha.put("foco", dados.get("foco"));
+                    planilha.put("nivel",
+                            valorOuPadrao(dados.get("nivel"), "Iniciante"));
+                    planilha.put("genero",
+                            valorOuPadrao(dados.get("genero"), "Todos"));
+                    planilha.put("exercicios",
+                            numeroOuZero(dados.get("exercicios")));
+
+                    return ResponseEntity.ok(new HashMap<>(planilha));
+                }
+            }
+        }
+
+        return ResponseEntity.notFound().build();
+    }
+
+    @DeleteMapping("/{id}")
+    public ResponseEntity<Void> excluir(@PathVariable Long id) {
+        synchronized (planilhasDB) {
+            boolean removida = planilhasDB.removeIf(
+                    planilha ->
+                            id.equals(((Number) planilha.get("id")).longValue())
+            );
+
+            if (!removida) {
+                return ResponseEntity.notFound().build();
+            }
+        }
+
+        return ResponseEntity.noContent().build();
+    }
+
+    private boolean textoValido(Object valor) {
+        return valor instanceof String texto && !texto.isBlank();
+    }
+
+    private String valorOuPadrao(Object valor, String padrao) {
+        if (valor instanceof String texto && !texto.isBlank()) {
+            return texto;
+        }
+        return padrao;
+    }
+
+    private int numeroOuZero(Object valor) {
+        if (valor instanceof Number numero) {
+            return Math.max(0, numero.intValue());
+        }
+
+        try {
+            return Math.max(0, Integer.parseInt(String.valueOf(valor)));
+        } catch (NumberFormatException e) {
+            return 0;
+        }
     }
 }
