@@ -15,7 +15,7 @@ public class UsuariosController {
 
     @GetMapping
     public ResponseEntity<List<Map<String, Object>>> listar() {
-        return ResponseEntity.ok(AuthController.getUsuariosDB());
+        return ResponseEntity.ok(AuthController.listarUsuariosPublicos());
     }
 
     @DeleteMapping("/{id}")
@@ -24,21 +24,12 @@ public class UsuariosController {
 
         Map<String, String> response = new HashMap<>();
 
-        synchronized (AuthController.getUsuariosDB()) {
-            List<Map<String, Object>> lista =
-                    AuthController.getUsuariosDB();
+        if (!AuthController.removerUsuario(id)) {
+            response.put("error", "Usuário não encontrado");
 
-            boolean removido = lista.removeIf(usuario ->
-                    id.equals(String.valueOf(usuario.get("id")))
-            );
-
-            if (!removido) {
-                response.put("error", "Usuário não encontrado");
-
-                return ResponseEntity
-                        .status(HttpStatus.NOT_FOUND)
-                        .body(response);
-            }
+            return ResponseEntity
+                    .status(HttpStatus.NOT_FOUND)
+                    .body(response);
         }
 
         response.put("message", "Usuário removido com sucesso");
